@@ -1,5 +1,5 @@
 import { http, HttpResponse } from 'msw'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { Route } from '@/routes/api/mcp/index'
 import { mswServer } from '@/tests/lib/msw'
@@ -92,4 +92,52 @@ describe('/api/mcp query validation', () => {
       expect(await response.json()).toHaveProperty('error.features')
     }
   )
+})
+
+describe('self-hosted /api/mcp generate_typescript_types', () => {
+  const PG_META_URL = 'http://meta.test'
+  let DynamicRoute: typeof Route
+
+  beforeAll(async () => {
+    vi.stubEnv('NEXT_PUBLIC_IS_PLATFORM', 'false')
+    vi.stubEnv('STUDIO_PG_META_URL', PG_META_URL)
+    vi.resetModules()
+    ;({ Route: DynamicRoute } = await import('@/routes/api/mcp/index'))
+  })
+
+  afterAll(() => {
+    vi.unstubAllEnvs()
+    vi.resetModules()
+  })
+
+  it('returns { types } when pg-meta responds with plain-text TypeScript', async () => {
+    const generated = 'export type Database = { public: { Tables: {} } }'
+    mswServer.use(
+      http.get(`${PG_META_URL}/generators/typescript`, () => HttpResponse.text(generated))
+    )
+
+    const handlers = DynamicRoute.options.server?.handlers as {
+      POST: (ctx: { request: Request }) => Promise<Response>
+    }
+    const response = await handlers.POST({
+      request: new Request('http://localhost/api/mcp', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'application/json, text/event-stream',
+        },
+        body: JSON.stringify({
+          jsonrpc: '2.0',
+          id: 1,
+          method: 'tools/call',
+          params: { name: 'generate_typescript_types', arguments: {} },
+        }),
+      }),
+    })
+
+    expect(response.status).toBe(200)
+    const body = await response.json()
+    expect(body.result?.isError).not.toBe(true)
+    expect(JSON.parse(body.result.content[0].text)).toEqual({ types: generated })
+  })
 })

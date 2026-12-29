@@ -112,6 +112,15 @@ describe('api/self-hosted/generate-types', () => {
       expect(result).toEqual({ types: mockTypes })
     })
 
+    it('should wrap a plain-text TypeScript response from pg-meta into { types }', async () => {
+      const mockTypes = 'export type Database = { public: { Tables: {} } }'
+      mockFetchGet.mockResolvedValue(mockTypes)
+
+      const result = await generateTypescriptTypes({ headers: {} })
+
+      expect(result).toEqual({ types: mockTypes })
+    })
+
     it('should handle fetchGet errors', async () => {
       const mockError = new Error('Network error')
       mockFetchGet.mockRejectedValue(mockError)

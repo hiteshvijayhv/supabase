@@ -36,10 +36,15 @@ export async function generateTypescriptTypes({
   // Note the param is `included_schemas` (plural) — pg-meta treats a non-empty list
   // as a strict allowlist; the singular spelling is silently ignored (includes all).
   const includedSchemas = schemas ? encodeURIComponent(schemas.join(',')) : DEFAULT_EXPOSED_SCHEMAS
-  const response = await fetchGet<GenerateTypescriptTypesResult>(
+  // pg-meta's /generators/typescript returns plain-text TypeScript, which fetchGet returns as a string.
+  const response = await fetchGet<string | GenerateTypescriptTypesResult>(
     `${PG_META_URL}/generators/typescript?included_schemas=${includedSchemas}`,
     { headers }
   )
+
+  if (typeof response === 'string') {
+    return { types: response }
+  }
 
   return response
 }
